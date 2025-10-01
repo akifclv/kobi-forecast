@@ -65,4 +65,3 @@ make run
 ## Geliştirme
 
 Uygulama `http://localhost:8080` adresinde çalışır.
-
