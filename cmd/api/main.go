@@ -9,25 +9,48 @@ import (
 	"syscall"
 	"time"
 
-	"kobi-forecast/internal/config"
-	"kobi-forecast/internal/handlers"
-	"kobi-forecast/internal/middleware"
+	"kobi-forecast/configs"
+	"kobi-forecast/middlewares"
+	"kobi-forecast/routes"
+
+	"github.com/jackc/pgx/v5"
 )
 
 func main() {
 	// Konfigürasyon yükleme
-	cfg := config.Load()
+	cfg := configs.Load()
 
-	// Router ve middleware kurulumu
+	// Veritabanı bağlantısı - Sadece uzaktan bağlantı
+	databaseURL := os.Getenv("DATABASE_URL")
+	if databaseURL == "" {
+		log.Fatal("DATABASE_URL environment variable gerekli")
+	}
+
+	conn, err := pgx.Connect(context.Background(), databaseURL)
+	if err != nil {
+		log.Fatalf("Veritabanı bağlantısı kurulamadı: %v", err)
+	}
+	defer conn.Close(context.Background())
+
+	// Bağlantıyı test et
+	var version string
+	if err := conn.QueryRow(context.Background(), "SELECT version()").Scan(&version); err != nil {
+		log.Fatalf("Veritabanı test sorgusu başarısız: %v", err)
+	}
+
+	log.Printf("✅ Supabase bağlantısı başarılı: %s", version)
+
+	// Router kurulumu
 	mux := http.NewServeMux()
-	
-	// Middleware'leri uygula
-	handler := middleware.Logger(mux)
-	handler = middleware.CORS(handler)
-	handler = middleware.Recovery(handler)
 
 	// Route'ları kaydet
-	handlers.RegisterRoutes(mux)
+	routes.RegisterRoutes(mux, conn)
+
+	// Middleware'leri uygula
+	handler := middlewares.Chain(
+		middlewares.CORS,
+		middlewares.RateLimiterMiddleware(100, time.Minute), // 100 istek/dakika
+	)(mux)
 
 	// HTTP sunucusu
 	srv := &http.Server{
@@ -61,4 +84,3 @@ func main() {
 
 	log.Println("Server kapatıldı")
 }
-

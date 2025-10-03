@@ -7,6 +7,10 @@
 run:
 	@go run cmd/api/main.go
 
+## dev: Developer modunda çalıştır (hot reload)
+dev:
+	@if [ -f .env ]; then export $$(cat .env | grep -v '^#' | xargs); fi && ./dev.sh
+
 ## build: Uygulamayı derle
 build:
 	@echo "Uygulama derleniyor..."
